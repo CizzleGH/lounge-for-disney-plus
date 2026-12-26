@@ -12,11 +12,18 @@ const official = location.hostname === primary;
 const entry =
   official &&
   (disney ? /^\/(home\/?)?$/.test(location.pathname) : location.pathname.includes('/videos/'));
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let launch;
 function reveal() {
   if (launch) {
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== launch);
+    const splash = launch;
     launch = null;
+    const remove = () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== splash);
+    };
+    if (reduceMotion.matches) return remove();
+    splash.insertRule('html::after {opacity:0;transition:opacity 250ms ease-out}', 1);
+    setTimeout(remove, 280);
   }
 }
 if (entry && !sessionStorage.getItem('lounge-site')) {
@@ -126,6 +133,65 @@ const ignoreFields = (e) =>
 const rememberKey = 'lounge-return:' + location.pathname;
 const website = () => sessionStorage.getItem('lounge-site') === 'yes';
 const rail = () => root?.querySelector('.rail');
+// Focus changes immediately. Move only the TV viewport that needs to catch
+// up, so crossing a shelf doesn't restart an in-flight vertical scroll.
+const pans = new Map();
+function stopPan(box) {
+  cancelAnimationFrame(pans.get(box)?.frame);
+  pans.delete(box);
+}
+function panTo(box, end, horizontal = false) {
+  const axis = horizontal ? 'scrollLeft' : 'scrollTop';
+  const max = horizontal ? box.scrollWidth - box.clientWidth : box.scrollHeight - box.clientHeight;
+  end = Math.max(0, Math.min(max, Math.round(end)));
+  const active = pans.get(box);
+  if (active?.end === end) return;
+  stopPan(box);
+  const start = box[axis];
+  if (reduceMotion.matches || Math.abs(start - end) < 2) {
+    box[axis] = end;
+    return;
+  }
+  const duration = active ? 175 : horizontal ? 240 : 295;
+  const begin = performance.now();
+  const pan = { end };
+  function step(now) {
+    if (!box.isConnected) return stopPan(box);
+    const t = Math.min(1, Math.max(0, now - begin) / duration);
+    box[axis] = end + (start - end) * (1 - t) ** 3;
+    if (t < 1) pan.frame = requestAnimationFrame(step);
+    else pans.delete(box);
+  }
+  pans.set(box, pan);
+  pan.frame = requestAnimationFrame(step);
+}
+reduceMotion.addEventListener('change', () => {
+  if (!reduceMotion.matches) return;
+  for (const [box, pan] of pans) {
+    stopPan(box);
+    box[box.matches('.track') ? 'scrollLeft' : 'scrollTop'] = pan.end;
+  }
+});
+function revealFocus(button) {
+  const rect = button.getBoundingClientRect();
+  const track = button.closest('.track');
+  if (track) {
+    const bounds = track.getBoundingClientRect();
+    const pad = innerWidth * .0075;
+    const left = track.scrollLeft + rect.left - bounds.left - pad;
+    const right = track.scrollLeft + rect.right - bounds.right + pad;
+    const goal = pans.get(track)?.end ?? track.scrollLeft;
+    panTo(track, Math.min(left, Math.max(right, goal)), true);
+  }
+  const box = button.closest('main,.grid,.categories,.drawer,.matches,.transport-options');
+  if (!box) return;
+  if (button.matches('.login,.feature')) return panTo(box, 0);
+  const bounds = box.getBoundingClientRect();
+  const top = box.scrollTop + rect.top - bounds.top - innerHeight * (track ? .085 : .025);
+  const bottom = box.scrollTop + rect.bottom - bounds.bottom + innerHeight * .055;
+  const goal = pans.get(box)?.end ?? box.scrollTop;
+  panTo(box, Math.min(top, Math.max(bottom, goal)));
+}
 function focus(b, reveal = true) {
   if (!b || !b.isConnected || b.disabled) return;
   clearSite();
@@ -134,12 +200,7 @@ function focus(b, reveal = true) {
   b.classList.add('hot');
   b.focus({ preventScroll: true });
   rail()?.classList.toggle('wide', b.closest('.rail') != null);
-  if (reveal)
-    b.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    });
+  if (reveal) revealFocus(b);
   if (b.dataset.return) sessionStorage.setItem(rememberKey, b.dataset.return);
 }
 function clearSite() {
@@ -198,6 +259,7 @@ function dialog() {
   }
 }
 function refreshPage() {
+  for (const box of pans.keys()) stopPan(box);
   clearInterval(heroTimer);
   generation++;
   screen.replaceChildren();
@@ -214,11 +276,15 @@ function mount(kind) {
   document.documentElement.dataset.loungeTv = kind;
   requestAnimationFrame(reveal);
 }
+let dismissal;
 function openPanel(title, subtitle = '') {
   player?.hide();
   if (!view) prior = target;
   reveal();
   view = title;
+  dismissal?.cancel();
+  dismissal = null;
+  panel.inert = false;
   panel.replaceChildren();
   panel.className = 'visible';
   const drawer = node('section', 'drawer');
@@ -233,9 +299,23 @@ function openPanel(title, subtitle = '') {
   return drawer;
 }
 function closePanel() {
+  if (!view) return;
   view = '';
-  panel.className = '';
-  panel.replaceChildren();
+  panel.inert = true;
+  const clear = () => {
+    panel.className = '';
+    panel.replaceChildren();
+    dismissal = null;
+  };
+  if (reduceMotion.matches) clear();
+  else {
+    const fade = panel.animate([{ opacity: getComputedStyle(panel).opacity }, { opacity: 0 }],
+      { duration: 160, easing: 'ease-out' });
+    dismissal = fade;
+    fade.onfinish = () => { if (dismissal === fade) clear(); };
+    if (panel.firstChild?.matches('.drawer'))
+      panel.firstChild.animate({ translate: ['0', '-1.6vw'] }, { duration: 165, easing: 'ease-in' });
+  }
   if (prior?.isConnected) focus(prior, false);
   else target = null;
   prior = null;
@@ -582,7 +662,6 @@ function disneyHome(rows) {
       'home',
       () => {
         focus(hero.querySelector('.feature'));
-        shelves.scrollTo({ top: 0 });
       },
     ],
     ['Search', 'search', search],
@@ -599,7 +678,7 @@ function disneyHome(rows) {
   };
   screen.append(rail, shelves);
   shelves.append(header, hero);
-  const feature = btn('Featured', () => location.assign(picks[index].href), 'feature');
+  const feature = btn('Featured', () => location.assign(picks[displayed].href), 'feature');
   const choices = rows.filter((r) => !r.hub && !/live and upcoming/i.test(r.name));
   const picks = choices
     .filter((r) => !r.items[0].portrait)
@@ -611,6 +690,7 @@ function disneyHome(rows) {
   const featured = picks.findIndex((m) => movies?.items.some((t) => t.href === m.href));
   if (featured > 0) picks.unshift(...picks.splice(featured, 1));
   let index = 0,
+    displayed = 0,
     sequence = 0;
   const previous = btn('Previous', () => rotate(-1), 'arrow prev', 'left');
   const next = btn('Next', () => rotate(1), 'arrow next', 'right');
@@ -620,8 +700,6 @@ function disneyHome(rows) {
     const seq = ++sequence;
     index = (index + step + picks.length) % picks.length;
     const item = picks[index];
-    feature.ariaLabel = item.title;
-    all('button', dots).forEach((b, i) => b.classList.toggle('on', i === index));
     const imageSrc = item.src.replace(/width=\d+/, 'width=1280');
     const make = (url, logo, desc) => {
       const slide = node('div', 'slide'),
@@ -636,19 +714,33 @@ function disneyHome(rows) {
       slide.append(art, copy);
       return slide;
     };
-    let info = {};
-    if (!feature.firstChild) feature.append(make(imageSrc));
-    info = await (item.info ??= featureInfo(item));
+    if (!feature.querySelector('.slide')) {
+      feature.append(make(imageSrc));
+      feature.ariaLabel = item.title;
+      dots.children[index].classList.add('on');
+    }
+    const info = await (item.info ??= featureInfo(item));
+    if (generation !== token || seq !== sequence) return;
     const slide = make(info.bg || imageSrc, info.logo, info.desc);
     try {
       await slide.querySelector('img').decode();
     } catch {
-      slide.querySelector('img').src = item.src;
+      const art = slide.querySelector('.scene');
+      art.src = item.src;
+      try { await art.decode(); } catch { return; }
     }
     if (generation !== token || seq !== sequence) return;
-    const old = feature.firstChild;
+    // A burst of presses can overlap the dissolve. Keep only the most
+    // recent outgoing scene, with its pan running until the fade finishes.
+    const old = feature.lastElementChild;
+    for (const prior of all('.slide', feature)) if (prior !== old) prior.remove();
+    displayed = index;
+    feature.ariaLabel = item.title;
+    all('button', dots).forEach((b, i) => b.classList.toggle('on', i === index));
     feature.append(slide);
-    if (old) setTimeout(() => old.remove(), 680);
+    const dissolve = slide.getAnimations()[0];
+    if (dissolve) dissolve.finished.then(() => old.remove(), () => old.remove());
+    else old.remove();
   };
   rotate(0);
   heroTimer = setInterval(() => {
@@ -776,7 +868,7 @@ function nativeControls(dir, area) {
   else if (!area)
     window.scrollBy({
       top: innerHeight * (dir === 'down' ? 0.65 : dir === 'up' ? -0.65 : 0),
-      behavior: 'smooth',
+      behavior: reduceMotion.matches ? 'instant' : 'smooth',
     });
 }
 function input(key) {
@@ -962,6 +1054,8 @@ function init() {
     (e) => {
       if (!mode) return;
       const track = e.target.closest('.track');
+      stopPan(e.target.closest('main,.grid,.categories'));
+      if (track) stopPan(track);
       if (track && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) {
         track.scrollBy({ left: e.deltaX || e.deltaY });
         e.preventDefault();

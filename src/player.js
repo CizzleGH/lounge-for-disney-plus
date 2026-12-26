@@ -344,6 +344,9 @@ function createPlayer() {
     progress.setAttribute('aria-valuemax', Math.round(dur || t));
     progress.setAttribute('aria-valuetext', clock(t));
     shell.classList.toggle('seeking', seek !== null);
+    // Fading controls stay in the layout. Keep them out of keyboard focus
+    // until the filmstrip or the settings drawer has been dismissed.
+    for (const group of [row, topRow, prompt]) group.toggleAttribute('inert', seek !== null || menu);
     const label = state.paused ? 'Play' : 'Pause';
     if (buttons.toggle.title !== label || !buttons.toggle.dataset.painted) {
       buttons.toggle.title = buttons.toggle.ariaLabel = label;
@@ -404,6 +407,8 @@ function createPlayer() {
     clearTimeout(hideTimer);
     finishPreview(false);
     menu = false;
+    lower.inert = false;
+    stopPan(options);
     shell.classList.remove('visible', 'seeking', 'menu-open');
     options.replaceChildren();
     if (root.activeElement && shell.contains(root.activeElement)) root.activeElement.blur();
@@ -503,12 +508,21 @@ function createPlayer() {
   }
   function closeOptions() {
     menu = false;
-    options.replaceChildren();
+    // Keep the labels in place for the exit transition, but return control
+    // to the player immediately, even if the menu is reopened mid-slide.
+    options.inert = true;
+    lower.inert = false;
+    for (const group of [row, topRow, prompt]) group.inert = false;
+    stopPan(options);
     shell.classList.remove('menu-open');
     select('settings');
   }
   function openOptions() {
     menu = true;
+    lower.inert = true;
+    for (const group of [row, topRow, prompt]) group.inert = true;
+    options.inert = false;
+    options.scrollTop = 0;
     clearTimeout(hideTimer);
     shell.classList.add('menu-open');
     options.replaceChildren(node('h2', '', disney ? 'Playback options' : 'Settings'));
@@ -637,7 +651,13 @@ function createPlayer() {
         const list = all('button', options);
         const i = Math.max(0, list.indexOf(root.activeElement));
         if (key === 'ok') list[i]?.click();
-        else list[i + (key === 'up' ? -1 : key === 'down' ? 1 : 0)]?.focus();
+        else {
+          const next = list[i + (key === 'up' ? -1 : key === 'down' ? 1 : 0)];
+          if (next) {
+            next.focus({ preventScroll: true });
+            revealFocus(next);
+          }
+        }
       }
       return true;
     }

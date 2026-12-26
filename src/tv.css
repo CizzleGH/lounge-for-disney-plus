@@ -9,6 +9,12 @@
   letter-spacing: normal;
   direction: ltr;
   --orange: #ff982e;
+  --settle: cubic-bezier(.18,.72,.22,1);
+  --focus-time: 210ms;
+}
+:host([data-cr]) {
+  --settle: cubic-bezier(.2,.8,.24,1);
+  --focus-time: 175ms;
 }
 * {
   box-sizing: border-box;
@@ -37,9 +43,11 @@ button {
   background: none;
   cursor: pointer;
   transition:
-    background 0.15s,
-    color 0.15s,
-    transform 0.19s;
+    background-color 145ms ease-out,
+    color 145ms ease-out,
+    outline-color 130ms ease-out,
+    box-shadow var(--focus-time) var(--settle),
+    transform var(--focus-time) var(--settle);
   flex-shrink: 0;
 }
 button svg {
@@ -66,7 +74,7 @@ img {
   inset: 0;
   z-index: 9998;
   overflow: hidden;
-  animation: reveal 0.27s both;
+  animation: reveal 260ms var(--settle) both;
   background: #070707;
   isolation: isolate;
 }
@@ -147,7 +155,7 @@ img {
   padding: 0 1.2vw;
   z-index: 4;
   background: linear-gradient(90deg, #080e1ae6, transparent);
-  transition: width 0.22s;
+  transition: width 255ms var(--settle);
 }
 .rail::before {
   content: '';
@@ -157,7 +165,7 @@ img {
   background: linear-gradient(90deg, #070e1a 0 43%, transparent);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.22s;
+  transition: opacity 255ms var(--settle);
 }
 .rail.wide::before {
   opacity: 1;
@@ -181,10 +189,13 @@ img {
 }
 .rail button span {
   opacity: 0;
-  transition: opacity 0.18s;
+  translate: -.6vw 0;
+  transition: opacity 125ms ease-out, translate 200ms var(--settle);
 }
 .rail.wide span {
   opacity: 1;
+  translate: 0;
+  transition-delay: 55ms;
 }
 .rail .hot {
   color: #081628;
@@ -204,10 +215,14 @@ img {
   background: #0b1321;
   box-shadow: 0 1.2vw 2vw -1vw #000b;
 }
+.feature,
+.tile {
+  outline: 0.22vw solid transparent;
+  outline-offset: 0.2vw;
+}
 .feature.hot,
 .tile.hot {
-  outline: 0.22vw solid #fff;
-  outline-offset: 0.2vw;
+  outline-color: white;
 }
 .feature > span,
 .tile > span,
@@ -219,7 +234,7 @@ img {
 .slide {
   position: absolute;
   inset: 0;
-  animation: reveal 0.6s ease-out both;
+  animation: reveal 540ms ease-in-out both;
 }
 .scene {
   width: 100%;
@@ -300,9 +315,11 @@ img {
   border-radius: 50%;
   background: #ffffff68;
   box-shadow: 0 0 3px #0006;
+  transition: scale 220ms var(--settle), background-color 220ms ease;
 }
 .dots .on:before {
   background: white;
+  scale: 1.25;
 }
 .shelf {
   margin: 0 0 2.7vh;
@@ -360,6 +377,7 @@ img {
 .tile.hot {
   transform: scale(1.038);
   z-index: 2;
+  box-shadow: 0 .82vw 1.55vw -.38vw #000b;
 }
 .crunchy {
   background: #030303;
@@ -437,6 +455,7 @@ img {
   right: 3.2%;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 0.84vw 0.6vw;
 }
@@ -445,6 +464,7 @@ img {
   min-width: 0;
   background: #26272b;
   align-self: stretch;
+  outline: .22vw solid transparent;
 }
 .poster img {
   width: 100%;
@@ -465,7 +485,7 @@ img {
 .poster.hot {
   background: var(--orange);
   color: #0b0b0b;
-  outline: 0.22vw solid var(--orange);
+  outline-color: var(--orange);
   transform: scale(1.025);
   z-index: 1;
 }
@@ -486,7 +506,7 @@ img {
   width: 36vw;
   padding: 6vh 3.4vw 4vh;
   overflow: auto;
-  animation: enter 0.22s ease-out;
+  animation: enter 255ms var(--settle);
   display: flex;
   flex-direction: column;
   gap: 0.4vh;
@@ -631,8 +651,35 @@ output {
   background: #ffffff14;
   justify-content: center;
 }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes lift {
+    from { opacity: 0; translate: 0 1.15vw; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes cover-in {
+    from { opacity: .35; translate: 1.5vw 0; scale: .97; }
+  }
+  .crunchy .grid, .disney .shelf:nth-child(-n+4),
+  .detail > :is(h1,p,button,small) {
+    animation: lift 280ms var(--settle);
+  }
+  .detail .cover { animation: cover-in 320ms var(--settle); }
+  .slide .copy { animation: lift 400ms 100ms var(--settle) backwards; }
+  .poster img, .tile img { transition: scale 330ms var(--settle); }
+  .poster.hot img { scale: 1.035; }
+  .poster { overflow: clip; }
+  .hubs .tile.hot img { scale: 1.055; }
+  .categories button, .drawer button, .detail button {
+    transition-property: background-color, color, box-shadow, translate;
+    transition-duration: 145ms, 145ms, 160ms, var(--focus-time);
+    transition-timing-function: var(--settle);
+  }
+  .categories button.hot, .drawer button.hot:not(.keys button), .detail button.hot {
+    translate: .33vw 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *, *::before, *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
@@ -688,7 +735,7 @@ output {
   display: none;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.24s ease;
+  transition: opacity 210ms ease-out;
   font:
     500 1.48vw/1.3 'Segoe UI',
     sans-serif;
@@ -737,14 +784,14 @@ output {
   top: 6vh;
   gap: 1.6vw;
   transform: translateY(-0.7vw);
-  transition: transform 0.29s ease;
+  transition: transform 265ms var(--settle), opacity 160ms ease-out;
 }
 .transport-base {
   bottom: 5.6vh;
   flex-direction: column;
   gap: 2.3vh;
   transform: translateY(1.1vw);
-  transition: transform 0.31s ease;
+  transition: transform 300ms var(--settle), opacity 155ms ease-out;
 }
 .transport.visible :is(.transport-head, .transport-base) {
   transform: none;
@@ -886,6 +933,7 @@ output {
 }
 .scrub i {
   width: var(--played);
+  transition: width 185ms linear;
 }
 .scrub b {
   position: absolute;
@@ -895,8 +943,14 @@ output {
   height: 1vw;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  transition: transform 0.15s;
+  transition: transform 180ms var(--settle), left 185ms linear;
 }
+.transport.seeking .scrub i,
+.transport.seeking .scrub b {
+  transition-duration: 85ms;
+  transition-timing-function: ease-out;
+}
+.transport .scrub:active :is(i,b) { transition: none; }
 .scrub.chosen > div,
 .scrub:hover > div {
   height: 0.57vw;
@@ -940,7 +994,10 @@ output {
   width: 34vw;
   padding: 6vh 3vw;
   overflow: auto;
-  display: none;
+  visibility: hidden;
+  opacity: 0;
+  translate: 2.2vw 0;
+  transition: translate 215ms var(--settle), opacity 160ms, visibility 0s 215ms;
   background: #0b1227f7;
   box-shadow: -2vw 0 5vw #0006;
 }
@@ -948,13 +1005,18 @@ output {
   background: #15171afc;
 }
 .transport.menu-open .transport-options {
-  display: block;
+  visibility: visible;
+  opacity: 1;
+  translate: 0;
+  transition-delay: 0s;
   pointer-events: auto;
-  animation: reveal 0.18s both;
 }
 .transport.menu-open > :not(.transport-options) {
-  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
+.transport.menu-open > :not(.transport-options) button { pointer-events: none; }
+.transport-row, .transport-prompt, .transport-time { transition: opacity 155ms ease-out; }
 .transport-options h2 {
   margin-bottom: 3vh;
 }
@@ -974,8 +1036,10 @@ output {
 /* The strip is mounted beside the media element, including inside the
    embedded player. Keep its hit testing clear for pointer scrubbing. */
 .transport.seeking :is(.transport-row, .transport-head, .transport-prompt) {
-  visibility: hidden;
   opacity: 0;
+}
+.transport.seeking :is(.transport-row, .transport-head, .transport-prompt) button {
+  pointer-events: none;
 }
 .transport.seeking .transport-base {
   align-items: center;

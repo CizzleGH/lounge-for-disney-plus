@@ -11,20 +11,64 @@ function startFilmstrip(video) {
   const root = host.attachShadow({ mode: 'open' });
   const styles = new CSSStyleSheet();
   const accent = site === 'DisneyPlus' ? '#49dded' : '#ff761f';
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   styles.replaceSync(`
     :host{all:initial;position:fixed;z-index:9997;inset:18vh 0 0;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:.65vw;overflow:hidden;animation:rise .21s ease-out;direction:ltr}
     div{position:relative;flex:0 0 min(24vw,38vh);aspect-ratio:16/9;overflow:hidden;background:#0b0e16de;box-shadow:0 .4vw 1.4vw #0006;opacity:.76}
     div[hidden]{display:block;visibility:hidden}
-    div:nth-child(3){opacity:1;outline:max(2px,.18vw) solid ${accent};z-index:1}
+    div:nth-child(3){opacity:1}
+    :host::after{content:"";position:absolute;inset:0;margin:auto;width:min(24vw,38vh);height:min(13.5vw,21.375vh);outline:max(2px,.18vw) solid ${accent};z-index:1}
     div.live{background:transparent}
     div.empty{opacity:0}
     img,canvas,i{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;transform-origin:0 0}
     span{position:absolute;right:.54vw;bottom:.5vw;border-radius:.18vw;padding:.16vw .46vw;background:#04060ad9;font:600 min(1.11vw,2vh)/1.3 "Segoe UI",sans-serif;color:#fff;font-variant-numeric:tabular-nums}
     @keyframes rise{from{opacity:0;transform:translateY(3vh)}}
+    @media(prefers-reduced-motion:no-preference){
+      :host{animation:rise 270ms cubic-bezier(.18,.72,.22,1)}
+      div{transition:opacity 140ms ease-out}
+    }
     @media(prefers-reduced-motion:reduce){:host{animation:none}}
   `);
   root.adoptedStyleSheets = [styles];
   const cells = Array.from({ length: 5 }, () => root.appendChild(document.createElement('div')));
+  let trailing;
+  // Rotate one slot for a ten-second step. Four decoded images stay in
+  // their original nodes and the outgoing edge covers the viewport until
+  // the incoming row settles. Never slide a live video or a large seek.
+  function slideTo(center) {
+    const delta = center - cells[2].time;
+    const anchor = cells.find((c) => c.time === center);
+    const before = anchor?.getBoundingClientRect().left;
+    trailing?.remove();
+    trailing = null;
+    for (const cell of cells) cell.motion?.cancel();
+    if (!anchor || Math.abs(delta) !== 10 || reduced.matches || !cache.has(center)) return;
+    const forward = delta > 0;
+    const edge = document.createElement('div');
+    trailing = forward ? cells.shift() : cells.pop();
+    if (forward) cells.push(edge);
+    else cells.unshift(edge);
+    trailing.style.position = 'absolute';
+    trailing.style.width = 'min(24vw,38vh)';
+    root.append(trailing);
+    if (forward) trailing.before(edge);
+    else root.prepend(edge);
+    const dx = before - anchor.getBoundingClientRect().left;
+    const first = cells[0].getBoundingClientRect().left;
+    const step = cells[1].getBoundingClientRect().left - first;
+    trailing.style.left = first + (forward ? -1 : 5) * step + 'px';
+    const outgoing = trailing;
+    for (const cell of [...cells, outgoing]) {
+      cell.motion = cell.animate([{ translate: dx + 'px 0' }, { translate: '0 0' }], {
+        duration: 155,
+        easing: 'cubic-bezier(.17,.72,.2,1)',
+      });
+    }
+    outgoing.motion.onfinish = () => {
+      outgoing.remove();
+      if (trailing === outgoing) trailing = null;
+    };
+  }
   const fs = document.fullscreenElement;
   (fs && !fs.matches('video,iframe') ? fs : document.body).append(host);
   const pause = () => {
@@ -318,9 +362,11 @@ function startFilmstrip(video) {
     if (cells[2].time === center) return;
     const token = ++generation;
     clearTimeout(timer);
+    slideTo(center);
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i],
         time = center + (i - 2) * 10;
+      if (cell.time === time) continue;
       cell.hidden = time < 0 || time >= video.duration;
       cell.time = cell.hidden ? null : time;
       cell.replaceChildren();
