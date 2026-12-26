@@ -73,6 +73,10 @@ Tested on signed-out pages with simulated controller input. Signed-in screens, p
 
 The release EXE checks this repository for a newer stable release at startup. It verifies the expected asset URL, size and GitHub SHA-256 digest before replacing the EXE. Restart to run the new version. Keep the app in a writable NTFS folder. Set the environment variable `LOUNGE_DISABLE_UPDATES=1` before launch to opt out.
 
+If a connection drops or GitHub is still preparing a release, leave Lounge open. It retries temporary failures twice in the background, normally after 4 and 15 seconds. GitHub may request a longer wait. If the update still fails, Lounge checks again the next time you launch it.
+
+To troubleshoot an update, open `%LOCALAPPDATA%\LoungeForDisneyPlus` in File Explorer. The last two checks are recorded locally in `update.log` and `update.previous.log`. An installed update takes effect when you reopen Lounge.
+
 ## Build from source
 
 Install stable Rust for Windows MSVC, the Visual Studio C++ build tools and a Windows SDK. Run PowerShell in this folder.
