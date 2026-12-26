@@ -1,36 +1,9 @@
 if (location.protocol !== 'https:') return;
 if (self !== top) {
-  if (site === 'Crunchyroll' && location.hostname === 'static.crunchyroll.com') {
-    addEventListener('message', (e) => {
-      if (
-        e.origin !== 'https://www.crunchyroll.com' ||
-        e.source !== top ||
-        e.data?.type !== 'lounge-media'
-      )
-        return;
-      const video = document.querySelector('video');
-      if (!video) return;
-      switch (e.data.key) {
-        case 'ok':
-          if (video.paused) video.play().catch(() => {});
-          else video.pause();
-          break;
-        case 'left':
-        case 'right':
-          if (Number.isFinite(video.duration))
-            video.currentTime = Math.max(
-              0,
-              Math.min(video.duration, video.currentTime + (e.data.key === 'left' ? -10 : 10)),
-            );
-          break;
-        default:
-          return;
-      }
-      video.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-    });
-  }
+  connectPlayerFrame();
   return;
 }
+let player;
 const disney = site === 'DisneyPlus';
 const primary = new URL(home).hostname;
 const brand = disney ? 'Disney+' : 'Crunchyroll';
@@ -216,7 +189,11 @@ function dialog() {
     '.erc-anonymous-consent',
     '[role=dialog]:not(.onboarding-popover)',
   ]) {
-    const el = all(q).find(shown);
+    const el = all(q).find(
+      (item) =>
+        shown(item) &&
+        !(player?.active() && item.querySelector('video,iframe[data-lounge-cinema]')),
+    );
     if (el) return el;
   }
 }
@@ -238,6 +215,7 @@ function mount(kind) {
   requestAnimationFrame(reveal);
 }
 function openPanel(title, subtitle = '') {
+  player?.hide();
   if (!view) prior = target;
   reveal();
   view = title;
@@ -288,6 +266,7 @@ function settings() {
       post('home');
     } else {
       sessionStorage.setItem('lounge-site', 'yes');
+      player?.sync();
       closePanel();
       refreshPage();
       window.scrollTo(0, 0);
@@ -800,46 +779,6 @@ function nativeControls(dir, area) {
       behavior: 'smooth',
     });
 }
-function playback(key) {
-  if (!disney && location.pathname.includes('/watch/') && !siteTarget) {
-    const frame = all('iframe[src^="https://static.crunchyroll.com/"]').find(shown);
-    if (frame && ['ok', 'left', 'right', 'jumpBack', 'jumpForward'].includes(key)) {
-      const action = key === 'jumpBack' ? 'left' : key === 'jumpForward' ? 'right' : key;
-      frame.contentWindow.postMessage(
-        { type: 'lounge-media', key: action },
-        'https://static.crunchyroll.com',
-      );
-      return true;
-    }
-  }
-  const video = all('video').find((v) => shown(v) && v.offsetWidth >= innerWidth * 0.48);
-  if (!video || !(/\/(watch|play)\//.test(location.pathname) || document.fullscreenElement))
-    return false;
-  if (key === 'ok' && !siteTarget) {
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
-    return true;
-  }
-  if (
-    ['left', 'right', 'jumpBack', 'jumpForward'].includes(key) &&
-    !siteTarget &&
-    Number.isFinite(video.duration)
-  ) {
-    video.currentTime = Math.max(
-      0,
-      Math.min(video.duration, video.currentTime + (['left', 'jumpBack'].includes(key) ? -10 : 10)),
-    );
-    video.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-    return true;
-  }
-  if (key === 'back' && siteTarget) {
-    clearSite();
-    return true;
-  }
-  if (key === 'up' || key === 'down')
-    video.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-  return false;
-}
 function input(key) {
   if (!ready) return;
   if (key === 'full') {
@@ -863,6 +802,7 @@ function input(key) {
     nativeControls(key, modal);
     return;
   }
+  if (!view && !mode && player?.handle(key)) return;
   if (key === 'back') {
     if (!mode && siteTarget) {
       siteTarget.blur();
@@ -877,7 +817,7 @@ function input(key) {
     else keyboard();
     return;
   }
-  if (!view && !mode && playback(key)) return;
+
   if (key === 'jumpBack' || key === 'jumpForward') {
     if (mode === 'disney' && !view) rotate(key === 'jumpBack' ? -1 : 1);
     return;
@@ -906,9 +846,16 @@ function onKey(e) {
     panel.querySelector('.keyboard')?.typeKey(e.key);
     return;
   }
-  const key = keys[e.key];
+  const key = e.key === ' ' && player?.active() ? 'ok' : keys[e.key];
   if (!key) return;
-  if (!view && key !== 'menu' && key !== 'full') {
+  if (
+    !view &&
+    player?.active() &&
+    (ignoreFields(e.target) || dialog()) &&
+    !['menu', 'full'].includes(key)
+  )
+    return;
+  if (!view && !player?.active() && key !== 'menu' && key !== 'full') {
     if (
       ignoreFields(e.target) ||
       dialog() ||
@@ -986,6 +933,7 @@ function update() {
     refreshPage();
     clearSite();
   }
+  if (player?.routeChanged()) player.sync();
   if (website() || !official || view) return;
   const path = location.pathname;
   if (disney) {
@@ -1021,6 +969,7 @@ function init() {
     },
     { passive: false },
   );
+  if (official) player = createPlayer();
   ready = true;
   update();
   let timer;

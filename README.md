@@ -28,6 +28,21 @@ Use a controller or type on your keyboard. Signed-out search covers titles on th
 
 Screenshots show the signed-out app. Titles and availability vary by region and date.
 
+## TV player
+
+Disney+ has a cyan timeline and playback buttons along the bottom. Move right from Play through Forward to the audio and subtitle icon.
+
+- **A / Cross** reveals hidden controls. Press again on Play or Pause to toggle playback.
+- **B / Circle** cancels a seek or closes a panel. Hide the controls before backing out of the video.
+- **LB / RB** or **L1 / R1** previews a ten-second jump. Hold to repeat. Press **A** to commit or **B** to cancel. Left and right also seek when the timeline has focus or the controls are hidden.
+- **Settings** includes mute and restart for on-demand video. Audio and subtitle options, Skip Intro and Next Episode depend on the controls exposed by the service.
+
+The overlay activates on compatible watch pages. Use **View / F10 → Use standard website** for the service’s own interface.
+
+![Lounge for Disney+ player with a sample clip](docs/player.jpg)
+
+This is the running app with a local test clip, example episode labels and a simulated Next Episode prompt. Image credit goes to [NASA / Bill Anders, Apollo 8](https://science.nasa.gov/resource/apollo-8s-iconic-earthrise/). The controls draw on [Disney+ TV audio controls](https://help.disneyplus.com/article/disneyplus-video-language) and [PS5 controls](https://seekingtech.com/how-to-change-audio-and-subtitle-languages-in-the-disney-plus-ps5-app/).
+
 ## Controls
 
 | Controller | Keyboard | Action |
@@ -40,7 +55,7 @@ Screenshots show the signed-out app. Titles and availability vary by region and 
 | Menu / Options | F11 | Toggle full screen |
 | LB / RB | | Change the featured title |
 
-Choose **Log In** to use your Disney account. Signed-out search filters titles on the current page. You can use a keyboard and mouse for account forms. On compatible players, A toggles play and pause, and left or right seeks ten seconds. The provider controls which player functions are available.
+Choose **Log In** to use your Disney account. Signed-out search filters titles on the current page. You can use a keyboard and mouse for account forms.
 
 Open **Lounge** to change hardware acceleration (restart required), switch to the standard website or open Edge. If a page changes and the TV layout is unavailable, the app can still display the service’s website.
 
