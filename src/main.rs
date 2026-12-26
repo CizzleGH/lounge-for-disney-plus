@@ -24,6 +24,7 @@ enum Action {
     Home,
     Close,
     Graphics,
+    CatalogueIdle(bool),
     Loaded,
     Recovery,
 }
@@ -108,6 +109,8 @@ fn main() -> wry::Result<()> {
                 "open" => Action::Open,
                 "close" => Action::Close,
                 "graphics" => Action::Graphics,
+                "memory:idle" => Action::CatalogueIdle(true),
+                "memory:active" => Action::CatalogueIdle(false),
                 _ => return,
             };
             let _ = ipc.send_event(action);
@@ -116,12 +119,24 @@ fn main() -> wry::Result<()> {
         .build(&window)?;
     #[cfg(feature = "github-updates")]
     updates::start(data.clone());
+    let mut catalogue_idle = false;
+    let mut low_memory = false;
     events.run(move |event,_,flow| {
         *flow=ControlFlow::Wait;
+        if let Event::UserEvent(Action::CatalogueIdle(idle)) = &event {
+            catalogue_idle = *idle;
+        }
+        if matches!(&event, Event::UserEvent(Action::CatalogueIdle(_)) |
+            Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::Focused(_), .. }) {
+            let low = window.is_minimized() || catalogue_idle;
+            if low != low_memory {
+                let level = if low { wry::MemoryUsageLevel::Low } else { wry::MemoryUsageLevel::Normal };
+                if web.set_memory_usage_level(level).is_ok() { low_memory = low; }
+            }
+        }
         match event {
             Event::WindowEvent{event:WindowEvent::CloseRequested,..}|Event::UserEvent(Action::Close)=>*flow=ControlFlow::Exit,
             Event::WindowEvent{event:WindowEvent::Resized(size),..}=>{
-                let _=web.set_memory_usage_level(if window.is_minimized(){wry::MemoryUsageLevel::Low}else{wry::MemoryUsageLevel::Normal});
                 if size.width>0&&size.height>0 {let _=web.set_bounds(wry::Rect{size:size.into(),..Default::default()});}
             }
             Event::UserEvent(Action::Full)=>{

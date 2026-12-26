@@ -42,6 +42,32 @@ if (entry && !sessionStorage.getItem('lounge-site')) {
   setTimeout(reveal, 4100);
 }
 const post = (action) => window.ipc?.postMessage(action);
+// Only a stationary TV catalogue opts in. A new document (including a
+// sign-in or player page) must clear any hint left by the previous page.
+post('memory:active');
+const quietPeriod = 10000;
+let quietUntil = 0, idleTimer = 0, idle = false;
+function checkIdle() {
+  idleTimer = 0;
+  const remaining = quietUntil - performance.now();
+  if (remaining > 0) {
+    idleTimer = setTimeout(checkIdle, remaining);
+  } else if (mode && !view && !document.hidden && !player?.active() &&
+      !/\/(watch|play)\//.test(location.pathname) &&
+      !all('video').some(v => !v.paused && !v.ended)) {
+    idle = true;
+    post('memory:idle');
+  }
+}
+function activity() {
+  if (idle) {
+    idle = false;
+    post('memory:active');
+  }
+  if (!mode) return;
+  quietUntil = performance.now() + quietPeriod;
+  if (!idleTimer) idleTimer = setTimeout(checkIdle, quietPeriod);
+}
 const all = (q, el = document) => Array.from(el.querySelectorAll(q));
 const shown = (e) =>
   e &&
@@ -82,11 +108,30 @@ function icon(name) {
   el.ariaHidden = 'true';
   return el;
 }
-function pic(src, label, cls = '') {
+// Decode about a screen ahead, including sideways in nested Disney rows.
+// Keep the image once visited so reversing direction is immediate.
+const pendingArt = new WeakMap();
+function loadArt(img) {
+  const url = pendingArt.get(img);
+  if (!url) return;
+  nearby.unobserve(img);
+  pendingArt.delete(img);
+  img.src = url;
+}
+const nearby = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) loadArt(e.target);
+}, { rootMargin: '60% 65%', scrollMargin: '60% 65%' });
+function pic(src, label, cls = '', defer = false) {
   const i = node('img', cls);
   i.alt = label || '';
   i.decoding = 'async';
-  i.src = src;
+  if (defer && 'scrollMargin' in nearby) {
+    pendingArt.set(i, src);
+    nearby.observe(i);
+  } else {
+    if (defer) i.loading = 'lazy';
+    i.src = src;
+  }
   return i;
 }
 function btn(label, action, cls = '', glyph) {
@@ -197,6 +242,7 @@ function focus(b, reveal = true) {
   clearSite();
   target?.classList.remove('hot');
   target = b;
+  loadArt(b.querySelector('img'));
   b.classList.add('hot');
   b.focus({ preventScroll: true });
   rail()?.classList.toggle('wide', b.closest('.rail') != null);
@@ -259,6 +305,9 @@ function dialog() {
   }
 }
 function refreshPage() {
+  activity();
+  nearby.disconnect();
+  rotate = () => {};
   for (const box of pans.keys()) stopPan(box);
   clearInterval(heroTimer);
   generation++;
@@ -272,12 +321,14 @@ function refreshPage() {
 function mount(kind) {
   refreshPage();
   mode = kind;
+  activity();
   screen.className = kind;
   document.documentElement.dataset.loungeTv = kind;
   requestAnimationFrame(reveal);
 }
 let dismissal;
 function openPanel(title, subtitle = '') {
+  activity();
   player?.hide();
   if (!view) prior = target;
   reveal();
@@ -299,6 +350,7 @@ function openPanel(title, subtitle = '') {
   return drawer;
 }
 function closePanel() {
+  activity();
   if (!view) return;
   view = '';
   panel.inert = true;
@@ -578,8 +630,7 @@ function crunch() {
     const url = i?.src || i?.currentSrc;
     if (!title || !url) break;
     const tile = btn(title, () => details(a, url, title), 'poster');
-    const art = pic(url, '');
-    art.loading = 'lazy';
+    const art = pic(url, '', '', true);
     tile.prepend(art);
     tile.dataset.return = a.pathname;
     grid.append(tile);
@@ -611,7 +662,7 @@ function disneyRows() {
     }
     if (row.items.some((t) => t.href === a.href)) continue;
     const portrait = (i.height > i.width && i.width > 0) || i.src.includes('top_ranked');
-    row.items.push({ title, src, href: a.href, portrait, original: a });
+    row.items.push({ title, src, href: a.href, portrait });
   }
   return rows.filter((r) => r.items.length >= 2);
 }
@@ -760,8 +811,7 @@ function disneyHome(rows) {
         () => location.assign(item.href),
         'tile' + (item.portrait ? ' tall' : ''),
       );
-      const art = pic(item.src, '');
-      art.loading = 'lazy';
+      const art = pic(item.src, '', '', true);
       art.onerror = () => tile.classList.add('failed');
       tile.dataset.return = item.href;
       tile.prepend(art);
@@ -873,6 +923,7 @@ function nativeControls(dir, area) {
 }
 function input(key) {
   if (!ready) return;
+  activity();
   if (key === 'full') {
     post('fullscreen');
     return;
@@ -1064,6 +1115,9 @@ function init() {
     { passive: false },
   );
   if (official) player = createPlayer();
+  for (const type of ['pointermove','pointerdown','wheel','keydown','playing','pause','ended','visibilitychange','pageshow'])
+    addEventListener(type, activity, { capture: true, passive: true });
+  screen.addEventListener('scroll', activity, {capture: true, passive: true});
   ready = true;
   update();
   let timer;
