@@ -74,10 +74,11 @@ fn main() -> wry::Result<()> {
     let loaded = events.create_proxy();
     let recovery = events.create_proxy();
     let script = format!(
-        "(()=>{{const site={:?}, home={:?}, gpu={start_gpu}, css={:?};\n{}\n{}\n}})();",
+        "(()=>{{const site={:?}, home={:?}, gpu={start_gpu}, css={:?};\n{}\n{}\n{}\n}})();",
         SERVICE,
         HOME,
         include_str!("tv.css"),
+        include_str!("previews.js"),
         include_str!("player.js"),
         include_str!("tv.js")
     );

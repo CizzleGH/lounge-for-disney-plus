@@ -37,6 +37,10 @@ Disney+ has a cyan timeline and playback buttons along the bottom. Move right fr
 - **LB / RB** or **L1 / R1** previews a ten-second jump. Hold to repeat. Press **A** to commit or **B** to cancel. Left and right also seek when the timeline has focus or the controls are hidden.
 - **Settings** includes mute and restart for on-demand video. Audio and subtitle options, Skip Intro and Next Episode depend on the controls exposed by the service.
 
+Scrubbing pauses playback and shows up to five thumbnails spaced ten seconds apart. The highlighted thumbnail represents the current ten-second interval. The timeline shows the exact destination. Press **LB / RB** or **L1 / R1** to start, then use left and right. Press **A / Cross** to jump or **B / Circle** to cancel. You can also drag the timeline.
+
+When the service supplies no usable preview images, Lounge temporarily seeks the paused player to show one preview where seeking is available. Cancelling restores the original position locally. The service may record these temporary seeks in watch progress.
+
 The overlay activates on compatible watch pages. Use **View / F10 → Use standard website** for the service’s own interface.
 
 ![Lounge for Disney+ player with a sample clip](docs/player.jpg)

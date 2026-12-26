@@ -970,3 +970,19 @@ output {
     animation: none !important;
   }
 }
+
+/* The strip is mounted beside the media element, including inside the
+   embedded player. Keep its hit testing clear for pointer scrubbing. */
+.transport.seeking :is(.transport-row, .transport-head, .transport-prompt) {
+  visibility: hidden;
+  opacity: 0;
+}
+.transport.seeking .transport-base {
+  align-items: center;
+}
+.transport.seeking .transport-time {
+  color: #fff;
+}
+.transport.roll.seeking {
+  background: linear-gradient(#0006, transparent 35%, transparent 75%, #000c);
+}

@@ -1,7 +1,7 @@
 // Runs beside the service's media element. Only normalized transport actions and
 // public playback state cross the boundary of Crunchyroll's player frame.
 function mediaEndpoint() {
-  let video, nativeFocus;
+  let video, nativeFocus, strip;
   const visible = (e) =>
     e &&
     e.getClientRects().length &&
@@ -50,6 +50,10 @@ function mediaEndpoint() {
       )
     )
       return null;
+    if (strip && strip.video !== video) {
+      clear();
+      return null;
+    }
     const skip = control('skip');
     return {
       time: video.currentTime,
@@ -74,6 +78,8 @@ function mediaEndpoint() {
     };
   }
   function clear() {
+    strip?.finish(false);
+    strip = null;
     nativeFocus?.removeAttribute('data-lounge-option');
     nativeFocus = null;
     delete document.documentElement.dataset.loungeTransport;
@@ -108,7 +114,24 @@ function mediaEndpoint() {
       clear();
       return;
     }
+    if (key === 'finishPreview') {
+      strip?.finish(value === true);
+      strip = null;
+      return;
+    }
     if (!video?.isConnected) return;
+    if (key === 'preview') {
+      if (
+        !Number.isFinite(value) ||
+        !Number.isFinite(video.duration) ||
+        value < 0 ||
+        value > video.duration
+      )
+        return;
+      if (!strip) strip = startFilmstrip(video);
+      strip.move(value);
+      return;
+    }
     if (key === 'overlay') {
       document.documentElement.dataset.loungeTransport = '';
       return;
@@ -160,7 +183,7 @@ function connectPlayerFrame() {
       return;
     }
     if (key !== 'read') media.send(key, value);
-    if (key === 'read' || !['overlay', 'native', 'release'].includes(key)) {
+    if (key === 'read' || !['overlay', 'native', 'release', 'preview'].includes(key)) {
       const state = media.state();
       active = !!state;
       if (!active) media.send('release');
@@ -299,7 +322,14 @@ function createPlayer() {
       frame.contentWindow?.postMessage({ type: 'lounge-command', key, value }, playerOrigin);
     else {
       media.send(key, value);
-      if (state && key !== 'release' && key !== 'overlay' && key !== 'native')
+      if (
+        active &&
+        state &&
+        key !== 'preview' &&
+        key !== 'release' &&
+        key !== 'overlay' &&
+        key !== 'native'
+      )
         report(media.state());
     }
   };
@@ -348,7 +378,7 @@ function createPlayer() {
   }
   function select(id) {
     if (seek !== null && id !== 'track') {
-      seek = null;
+      finishPreview(false);
       shell.classList.remove('seeking');
     }
     if (!state || !buttons[id] || buttons[id].hidden || buttons[id].disabled) return;
@@ -372,7 +402,7 @@ function createPlayer() {
   }
   function hide() {
     clearTimeout(hideTimer);
-    seek = null;
+    finishPreview(false);
     menu = false;
     shell.classList.remove('visible', 'seeking', 'menu-open');
     options.replaceChildren();
@@ -393,7 +423,10 @@ function createPlayer() {
   }
   function report(next) {
     if (!next) {
-      if (active) reset();
+      if (active) {
+        active = false;
+        reset();
+      }
       return;
     }
     if (
@@ -523,9 +556,7 @@ function createPlayer() {
         break;
       case 'track':
         if (seek !== null) {
-          const to = seek;
-          seek = null;
-          send('seek', to);
+          finishPreview(true);
           select('toggle');
         } else select('toggle');
         break;
@@ -541,9 +572,18 @@ function createPlayer() {
     }
     arm();
   }
+  function finishPreview(commit) {
+    if (seek === null) return;
+    seek = null;
+    shell.classList.remove('seeking');
+    send('finishPreview', commit);
+  }
   function preview(t) {
     if (!state?.duration) return;
-    seek = Math.max(0, Math.min(state.duration, t));
+    const to = Math.max(0, Math.min(state.duration, t));
+    if (to === seek) return;
+    seek = to;
+    send('preview', seek);
     select('track');
     paint();
   }
@@ -566,7 +606,7 @@ function createPlayer() {
     }
   };
   progress.onpointercancel = () => {
-    seek = null;
+    finishPreview(false);
     paint();
     arm();
   };
@@ -603,7 +643,7 @@ function createPlayer() {
     }
     if (key === 'back') {
       if (seek !== null) {
-        seek = null;
+        finishPreview(false);
         select('toggle');
         paint();
         return true;
@@ -625,7 +665,7 @@ function createPlayer() {
       return true;
     }
     if (seek !== null) {
-      seek = null;
+      finishPreview(false);
       paint();
     }
     const groups = rows(),
